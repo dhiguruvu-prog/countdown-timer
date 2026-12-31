@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#172554">
+<title>カウントダウンタイマー</title>
+<style>
+:root{color-scheme:light dark;--bg:#0f172a;--card:#1e293b;--line:#475569;--fg:#f8fafc;--muted:#cbd5e1;--accent:#2563eb}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px system-ui,-apple-system,sans-serif}
+main{max-width:520px;margin:auto;padding:22px 18px 40px;display:grid;gap:17px}
+header{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:19px}
+button{border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:13px;padding:14px 8px;font-size:16px;font-weight:650;cursor:pointer}
+button:disabled{opacity:.35;cursor:not-allowed}.timebox{background:var(--card);border-radius:22px;padding:26px 12px;text-align:center}
+.small{color:var(--muted);font-size:12px;letter-spacing:.12em}
+#display{font-size:clamp(56px,16vw,82px);font-weight:800;letter-spacing:-3px;font-variant-numeric:tabular-nums;margin:8px 0}
+#status{font-size:14px;color:var(--muted)}
+.progress{height:7px;background:var(--line);border-radius:8px;overflow:hidden;margin-top:22px}.progress>div{height:100%;width:0;background:#60a5fa}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}.preset{font-size:19px;background:#1d4ed8;border-color:#1d4ed8}
+h2{font-size:14px;margin:0;color:var(--muted);font-weight:650}
+.alarms{display:grid;gap:8px}.alarm{display:flex;justify-content:space-between;padding:13px;border:1px solid var(--line);border-radius:12px}.alarm.active{border-color:#60a5fa;background:#1e3a5f}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}.primary{background:#2563eb;border-color:#2563eb}
+#message{background:#1e3a5f;border-radius:12px;padding:13px;text-align:center;font-weight:700}
+.note{font-size:12px;color:var(--muted);line-height:1.6;text-align:center}
+</style>
+</head>
+<body><main>
+<header><span>COUNTDOWN TIMER</span><button id="sound" style="padding:8px 12px;font-size:13px">音声 ON</button></header>
+<section class="timebox"><div class="small">REMAINING TIME</div><div id="display">00:00</div><div id="status">時間を設定してください</div><div class="progress"><div id="bar"></div></div></section>
+<button class="preset" id="preset">60分プリセット</button>
+<h2>時間を追加</h2><div class="grid"><button data-delta="600">＋10分</button><button data-delta="60">＋1分</button><button data-delta="10">＋10秒</button></div>
+<h2>時間を減らす</h2><div class="grid"><button data-delta="-600">－10分</button><button data-delta="-60">－1分</button><button data-delta="-10">－10秒</button></div>
+<h2>アラーム予定</h2><section class="alarms"><div class="alarm" id="alarm15"><span>15分前</span><strong>対象外</strong></div><div class="alarm" id="alarm5"><span>5分前</span><strong>対象外</strong></div><div class="alarm" id="alarm0"><span>終了時</span><strong>対象外</strong></div></section>
+<div class="actions"><button class="primary" id="start">開始</button><button id="reset">リセット</button></div>
+<div id="message" hidden></div>
+<p class="note">画面を開いている間は設定時刻に音が鳴ります。Safariの通知は許可された場合に補助的に表示します。画面を閉じた状態でのアラームは保証されません。</p>
+</main>
+<script>
+(()=>{let total=0,remaining=0,elapsed=0,running=false,last=0,timer=null,sound=true,audio=null,fired=new Set();
+const $=id=>document.getElementById(id),fmt=n=>{n=Math.max(0,Math.ceil(n));return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')};
+function render(){$('display').textContent=fmt(remaining);$('bar').style.width=(total?Math.min(100,elapsed/total*100):0)+'%';$('status').textContent=running?'計測中':!total?'時間を設定してください':elapsed?'一時停止中':'待機中';[['alarm15',900],['alarm5',300],['alarm0',0]].forEach(([id,sec])=>{$(id).classList.toggle('active',fired.has(id));$(id).querySelector('strong').textContent=total>sec?fmt(total-sec):'対象外'});$('start').textContent=running?'一時停止':elapsed&&remaining?'再開':'開始';document.querySelectorAll('[data-delta]').forEach(b=>b.disabled=running);$('preset').disabled=running;$('reset').disabled=!total&&!running}
+function beep(){if(!sound)return;try{audio=audio||new(window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume();[0,.23,.46].forEach(t=>{let o=audio.createOscillator(),g=audio.createGain();o.frequency.value=880;g.gain.setValueAtTime(.0001,audio.currentTime+t);g.gain.exponentialRampToValueAtTime(.2,audio.currentTime+t+.025);g.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+t+.19);o.connect(g);g.connect(audio.destination);o.start(audio.currentTime+t);o.stop(audio.currentTime+t+.2)})}catch(e){}}
+function alertUser(msg){$('message').hidden=false;$('message').textContent='🔔 '+msg;beep();if('Notification'in window&&Notification.permission==='granted'){try{new Notification('カウントダウンタイマー',{body:msg})}catch(e){}}}
+function tick(){if(!running)return;let now=Date.now();elapsed=Math.min(total,elapsed+(now-last)/1000);last=now;remaining=Math.max(0,total-elapsed);[['alarm15',900,'残り15分です'],['alarm5',300,'残り5分です'],['alarm0',0,'時間になりました']].forEach(([id,sec,msg])=>{if(total>sec&&!fired.has(id)&&elapsed>=total-sec){fired.add(id);alertUser(msg)}});if(!remaining){running=false;clearInterval(timer);timer=null;$('status').textContent='終了'}render()}
+function adjust(delta){if(running)return;total=Math.max(0,total+delta);remaining=total;elapsed=0;fired.clear();$('message').hidden=true;render()}
+document.querySelectorAll('[data-delta]').forEach(b=>b.addEventListener('click',()=>adjust(Number(b.dataset.delta))));
+$('preset').addEventListener('click',()=>adjust(3600-total));
+$('start').addEventListener('click',()=>{if(!total)return;if(running){tick();running=false;clearInterval(timer);timer=null;render();return}$('message').hidden=true;if('Notification'in window&&Notification.permission==='default')Notification.requestPermission().catch(()=>{});beep();running=true;last=Date.now();timer=setInterval(tick,200);render()});
+$('reset').addEventListener('click',()=>{running=false;clearInterval(timer);timer=null;total=remaining=elapsed=0;fired.clear();$('message').hidden=true;render()});
+$('sound').addEventListener('click',()=>{sound=!sound;$('sound').textContent='音声 '+(sound?'ON':'OFF');if(sound)beep()});render();
+})();
+</script></body></html>
